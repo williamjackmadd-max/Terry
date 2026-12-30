@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Terry</title>
+<meta name="claude:search" content="Edith is a voice assistant page. Type or say a request and read or hear the reply, with a glowing line that moves while it listens, thinks and speaks.">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d1430;--panel:#18224a;--text:#eef1ff;--dim:#98a3cf;--line:#7de2ff;--warm:#ffc46b;--edge:#33407a}
+#who{display:flex;gap:6px;overflow-x:auto;padding:10px 2px;flex:none}
+#who button{padding:5px 12px}
+#who [aria-pressed=true]{border-color:var(--line);color:var(--line)}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:300 16px/1.6 Sora,system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;max-width:760px;margin:auto;padding:20px}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);background:var(--bg);height:100%}
+body{height:100%!important}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{font-weight:500;font-size:1.4rem}
+canvas{width:100%;height:200px;flex:none}
+#status{text-align:center;color:var(--dim)}
+#log{flex:1;overflow-y:auto;padding:16px 0}
+.msg{margin-bottom:14px;white-space:pre-wrap}
+.user{color:var(--dim);text-align:right}
+form{display:flex;gap:8px}
+input,button{font:inherit;color:inherit;border:1px solid var(--edge);border-radius:10px;background:var(--panel);padding:10px 14px}
+input{flex:1;min-width:0}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--line)}
+button[aria-pressed=true]{border-color:var(--warm);color:var(--warm)}
+body{background-image:linear-gradient(color-mix(in srgb,var(--line) 9%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--line) 9%,transparent) 1px,transparent 1px);background-size:32px 32px;overflow-y:auto}
+button,input,.hud div{border-color:var(--line);box-shadow:0 0 10px color-mix(in srgb,var(--line) 35%,transparent) inset}
+#core{position:relative;width:200px;height:200px;margin:4px auto;flex:none;display:grid;place-items:center}
+#core i{position:absolute;inset:0;border-radius:50%;border:6px solid transparent;border-top-color:var(--line);border-bottom-color:var(--line);animation:spin 9s linear infinite}
+#core i+i{inset:13px;border:2px dashed var(--line);animation:spin 20s linear infinite reverse}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#core i{animation:none}}
+.hud{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;flex:none;text-align:center;font-size:.8rem}
+.hud div{border:1px solid;border-radius:4px 14px;padding:5px}
+#log{min-height:90px}
+#chips{display:flex;gap:8px;justify-content:center;padding-bottom:8px}
+#chips button{padding:4px 12px;font-size:.85rem}
+#core i,#core i+i{animation:none}
+#core{border-radius:50%;box-shadow:0 0 30px color-mix(in srgb,var(--line) 30%,transparent),inset 0 0 40px color-mix(in srgb,var(--line) 25%,transparent)}
+#core::before{content:"";position:absolute;inset:-9px;border-radius:50%;background:repeating-conic-gradient(var(--line) 0 2deg,transparent 2deg 10deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 0);mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 0);opacity:.6}
+h1{letter-spacing:.3em;text-transform:uppercase;text-shadow:0 0 14px var(--line)}
+header,.hud{border-bottom:1px solid var(--edge);padding-bottom:6px}
+.msg:not(.user){border-left:3px solid var(--line);background:var(--panel);padding:8px 12px;border-radius:0 12px 12px 0}
+body[data-who=Jarvis] #core i{border-width:3px;border-left-color:var(--line)}
+body[data-who=Jarvis] #core i+i{border:2px dotted var(--line)}
+body[data-who=Friday] #core i{border-style:double;border-width:9px}
+body[data-who=Friday] .hud div,body[data-who=Friday] button,body[data-who=Friday] input{border-radius:30px}
+body[data-who=Karen] #core i{border-width:10px;border-bottom-color:var(--warm)}
+body[data-who=Ultron] #core i{border-style:dashed;border-width:8px}
+body[data-who=Ultron] .hud div,body[data-who=Ultron] button,body[data-who=Ultron] input{border-radius:0}
+body[data-who=Terry] #core i{border-style:double;border-width:9px}
+body[data-who=Terry] .hud div,body[data-who=Terry] button,body[data-who=Terry] input{border-radius:30px}
+</style>
+</head>
+<body>
+<header><h1>Terry</h1><button id="voice" aria-pressed="true">Voice on</button></header>
+<nav id="who" aria-label="Choose a personality"></nav>
+<div class="hud"><div id="date"></div><div id="clock"></div><div id="net"></div></div>
+<div id="core"><i></i><i></i><svg id="face" viewBox="0 0 120 80" aria-hidden="true" style="width:120px;fill:var(--text)"><ellipse id="eyeL" cx="40" cy="30" rx="7" ry="9"/><ellipse id="eyeR" cx="80" cy="30" rx="7" ry="9"/><rect id="mouth" x="44" y="56" width="32" height="4" rx="2"/></svg></div>
+<canvas id="wave" aria-hidden="true" style="height:56px"></canvas>
+<p id="status" role="status">Ready</p>
+<div id="log" aria-live="polite"></div>
+<div id="chips"><button type="button" data-q="Tell me a joke">Joke</button><button type="button" data-q="Give me a tip for today">Daily tip</button><button type="button" data-q="What can you help me with?">Help</button></div>
+<form id="form">
+  <button type="button" id="mic" aria-pressed="false">Talk</button>
+  <input id="text" placeholder="Ask Edith something" autocomplete="off" maxlength="2000" aria-label="Your request">
+  <button id="send">Send</button>
+</form>
+<script>
+const $ = id => document.getElementById(id);
+const history = [];
+// name: [background, panel, text, muted, line, listening, edge, font, wave, pitch, rate, personality]
+const P = {
+  Edith:['#140f26','#231b42','#f4efff','#b4a8d6','#b58cff','#5ee6c5','#4b3b80','"Gill Sans",sans-serif','bars',1.15,1,'calm, precise and quick, like a trusted security aide'],
+  Jarvis:['#071a2b','#0e2a42','#e8f6ff','#8fb4cc','#4fd2ff','#ffd27a','#1f5576','Georgia,serif','sine',.85,.95,'a courteous British butler with dry wit, who may call the user sir or ask what they prefer'],
+  Friday:['#24101f','#3a1a31','#fff0f7','#d3a3bf','#ff8fab','#ffd166','#6d3159','"Trebuchet MS",sans-serif','bars',1.2,1.08,'upbeat, casual and direct, with a light Irish turn of phrase and the habit of calling the user boss'],
+  Karen:['#fff5f4','#ffffff','#2b1214','#7a4a4d','#c62839','#8f1020','#e6b3b3','Verdana,sans-serif','sine',1.25,1,'warm, encouraging and friendly, like a patient mentor'],
+  Ultron:['#120606','#220c0c','#ffe9e6','#c99791','#ff3b30','#ff9f1c','#671d18','"Courier New",monospace','jagged',.4,.88,'a theatrical, sardonic machine who grumbles about humanity but still helps properly and never encourages harm'],
+  Terry:['#110610','#220c1e','#ffe9f4','#b9849f','#d94f7a','#e0a93f','#4a1c3c','"Trebuchet MS",sans-serif','bars',.4,.88,'a courteous British butler with dry wit, who may call the user sir or ask what they prefer']
+};
+let who = 'Edith';
+let spin = 0, state = 'Ready', voiceOn = true, busy = false, level = 0, t = 0;
+
+function setState(s){ state = s; document.body.dataset.s = s; $('status').textContent = s; }
+function add(cls, text){
+  const p = document.createElement('p');
+  p.className = 'msg ' + cls; p.textContent = text;
+  $('log').append(p); $('log').scrollTop = $('log').scrollHeight;
+}
+
+// Moving line
+const c = $('wave'), g = c.getContext('2d');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function draw(){
+  const w = c.width = c.clientWidth * devicePixelRatio, h = c.height = c.clientHeight * devicePixelRatio;
+  const target = {Ready:.08, Thinking:.25, Listening:.5, Speaking:.8}[state] ?? .08;
+  level += (target - level) * .08;
+  if (!still) t += .03 + level * .08;
+  [[1,1],[.6,.45],[.35,.25]].forEach(([amp, alpha], i) => {
+    g.beginPath();
+    for (let x = 0; x <= w; x += 4){
+      const n = x / w, env = Math.sin(Math.PI * n) ** 2;
+      let v = Math.sin(n*(14+i*6) - t*(2+i)) * Math.cos(n*5 + t);
+      if (P[who][8] === 'jagged') v = Math.asin(Math.sin(n*(60+i*20) - t*4)) * .64 * Math.cos(n*23 + t*3);
+      if (P[who][8] === 'bars') v = Math.sin(Math.floor(n*40)*(1.7+i) + t*3) * (Math.floor(x/(8*devicePixelRatio)) % 2 ? 1 : -1);
+      const y = h/2 + env * level * amp * h * .42 * v;
+      x ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.strokeStyle = P[who][state === 'Listening' ? 5 : 4];
+    g.globalAlpha = alpha; g.lineWidth = 2 * devicePixelRatio;
+    g.shadowColor = g.strokeStyle; g.shadowBlur = 14; g.stroke();
+  });
+  const n = Object.keys(P).indexOf(who), now = performance.now();
+  const blink = !still && now % (3200 + n*260) < 130;
+  const look = !still && state === 'Thinking' ? Math.sin(now/350)*5 : 0;
+  const open = state === 'Speaking' && !still ? 4 + Math.abs(Math.sin(now/90) * Math.sin(now/230)) * 16 : 4;
+  for (const [id, x] of [['eyeL',40],['eyeR',80]]){
+    $(id).setAttribute('cx', x + look);
+    $(id).setAttribute('rx', 6 + n % 3);
+    $(id).setAttribute('ry', blink ? 1 : state === 'Listening' ? 11 : 6 + (n*2) % 5);
+  }
+  $('mouth').setAttribute('height', open);
+  $('mouth').setAttribute('y', 58 - open/2);
+  if (!still){
+    const talking = state === 'Speaking';
+    spin += talking ? 4 : state === 'Thinking' ? 2.5 : state === 'Listening' ? 1.2 : .3;
+    const beat = talking ? Math.abs(Math.sin(now/110) * Math.sin(now/290)) : state === 'Listening' ? (Math.sin(now/300)+1)/4 : 0;
+    const rings = $('core').querySelectorAll('i');
+    rings[0].style.transform = `rotate(${spin}deg) scale(${1 + beat*.1})`;
+    rings[1].style.transform = `rotate(${-spin*1.6}deg) scale(${1 - beat*.08})`;
+    $('core').style.transform = `scale(${1 + beat*.04})`;
+  }
+  requestAnimationFrame(draw);
+}
+// started after the personalities are set up
+
+// One device voice per character, without repeats while enough are installed
+const WANT = {Terry:['fred','aaron','rishi'], Edith:['serena','kate','stephanie','martha','sonia','libby','google uk english female','catherine','fiona','susan','zira','samantha','karen','tessa','moira'], Jarvis:['daniel','arthur','ryan','google uk english male'], Friday:['moira','emily','tessa'], Karen:['samantha','karen','jenny','google us english'], Ultron:['fred','aaron','rishi','david','guy']};
+function voiceFor(name){
+  const all = speechSynthesis.getVoices().filter(v => v.lang.startsWith('en'));
+  const used = new Set(), pick = {};
+  for (const [n, list] of Object.entries(WANT)){
+    let v;
+    for (const w of list){ v = all.find(x => !used.has(x) && x.name.toLowerCase().startsWith(w) || !used.has(x) && x.name.toLowerCase().includes(' ' + w)); if (v) break; }
+    if (v){ used.add(v); pick[n] = v; }
+  }
+  for (const n of Object.keys(WANT)) if (!pick[n]){ const v = all.find(x => !used.has(x)) || all[0]; if (v){ used.add(v); pick[n] = v; } }
+  return pick[name] || null;
+}
+// iPhones only allow speech that starts from a tap, so unlock it on the first one
+window.speechSynthesis?.getVoices();
+document.addEventListener('click', () => {
+  if (window.speechSynthesis){ const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
+}, {once:true, capture:true});
+
+// Edith's voice
+// Fish Audio voice, with the phone's own voice as backup
+let ctx, source, turn = 0;
+function hush(){
+  turn++; window.speechSynthesis?.cancel();
+  if (source){ source.onended = null; source.stop(); source = null; }
+}
+document.addEventListener('click', () => {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (AC){ ctx ||= new AC(); ctx.resume(); }
+}, true);
+async function speak(text){
+  hush(); const mine = turn;
+  if (!voiceOn) return setState('Ready');
+  try {
+    const r = await fetch('/api/tts', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({persona:who, text})});
+    if (!r.ok || !ctx) throw new Error('no Fish audio');
+    const audio = await ctx.decodeAudioData(await r.arrayBuffer());
+    if (mine !== turn) return;
+    source = ctx.createBufferSource(); source.buffer = audio; source.connect(ctx.destination);
+    source.onended = () => setState('Ready');
+    setState('Speaking'); source.start();
+  } catch { if (mine === turn) deviceSpeak(text); }
+}
+
+function deviceSpeak(text){
+  if (!voiceOn || !window.speechSynthesis) return setState('Ready');
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice = voiceFor(who); if (u.voice) u.lang = u.voice.lang;
+  u.pitch = P[who][9]; u.rate = P[who][10];
+  u.onstart = () => setState('Speaking');
+  u.onend = u.onerror = () => setState('Ready');
+  speechSynthesis.speak(u);
+}
+
+async function ask(text){
+  text = text.trim();
+  if (!text || busy) return;
+  busy = true; $('send').disabled = true; lock(true);
+  hush();
+  add('user', text); $('text').value = ''; setState('Thinking');
+  try {
+    const r = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({persona:who, messages:[...context(), {role:'user', content:text}]})});
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+    history.push({role:'user', content:text}, {role:'assistant', content:data.reply}); remember();
+    add('edith', data.reply); speak(data.reply);
+  } catch (e) {
+    add('edith', 'Request failed: ' + (e.message || 'try again.')); setState('Ready');
+  }
+  busy = false; $('send').disabled = false; lock(false);
+}
+// Each character's memory is saved separately in this browser
+function recall(){
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem('memory-' + who)) || []; } catch {}
+  history.length = 0; history.push(...saved); $('log').textContent = '';
+  for (const m of saved.slice(-20)) add(m.role === 'user' ? 'user' : 'edith', m.content);
+}
+function remember(){
+  history.splice(0, history.length - 200);
+  try { localStorage.setItem('memory-' + who, JSON.stringify(history)); } catch {}
+}
+// The server takes 12 messages, so older things you said go in as short notes
+function context(){
+  if (history.length <= 11) return history;
+  const notes = history.slice(0, -9).filter(m => m.role === 'user').map(m => m.content).join(' | ').slice(-1800);
+  return [{role:'user', content:'Things I told you earlier, for reference: ' + notes}, {role:'assistant', content:'I will remember.'}, ...history.slice(-9)];
+}
+function lock(on){ for (const b of $('who').children) b.disabled = on; }
+function choose(name){
+  who = name; const p = P[name]; document.body.dataset.who = name;
+  ['bg','panel','text','dim','line','warm','edge'].forEach((k,i) => document.documentElement.style.setProperty('--'+k, p[i]));
+  document.body.style.fontFamily = p[7];
+  document.querySelector('h1').textContent = name;
+  $('text').placeholder = 'Ask ' + name + ' something';
+  for (const b of $('who').children) b.setAttribute('aria-pressed', b.textContent === name);
+  hush(); recall(); setState('Ready');
+}
+for (const name of Object.keys(P)){
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = name;
+  b.onclick = () => { choose(name); speak(name + ' ready.'); }; $('who').append(b);
+}
+choose('Terry'); $('who').style.display = 'none';
+draw();
+function tick(){
+  const d = new Date();
+  $('date').textContent = d.toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'});
+  $('clock').textContent = d.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
+  $('net').textContent = navigator.onLine ? 'Online' : 'Offline';
+}
+tick(); setInterval(tick, 1000);
+for (const b of $('chips').children) b.onclick = () => ask(b.dataset.q);
+const forget = document.createElement('button'); forget.type = 'button'; forget.textContent = 'Forget';
+forget.onclick = () => {
+  if (busy || !confirm('Erase ' + who + '’s memory of your chats?')) return;
+  hush(); history.length = 0; remember(); $('log').textContent = ''; setState('Ready');
+};
+$('chips').append(forget);
+$('form').onsubmit = e => { e.preventDefault(); ask($('text').value); };
+
+$('voice').onclick = () => {
+  voiceOn = !voiceOn;
+  $('voice').textContent = voiceOn ? 'Voice on' : 'Voice off';
+  $('voice').setAttribute('aria-pressed', voiceOn);
+  if (!voiceOn){ hush(); setState('Ready'); }
+};
+
+// Microphone
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) $('mic').hidden = true;
+else {
+  const rec = new SR(); rec.lang = 'en-GB';
+  let on = false;
+  rec.onstart = () => { on = true; setState('Listening'); $('mic').setAttribute('aria-pressed', true); };
+  rec.onresult = e => ask(e.results[0][0].transcript);
+  rec.onerror = e => add('edith', 'The microphone isn’t available here (' + e.error + '). Type your request, or use your keyboard’s dictation button.');
+  rec.onend = () => { on = false; $('mic').setAttribute('aria-pressed', false); if (state === 'Listening') setState('Ready'); };
+  $('mic').onclick = () => { if (on) return rec.stop(); hush(); try { rec.start(); } catch { add('edith', 'The microphone isn’t available here. Type your request instead.'); } };
+}
+</script>
+</body>
+</html>
