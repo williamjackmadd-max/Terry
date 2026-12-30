@@ -7,6 +7,32 @@ const MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 const TRAITS = {"Terry": "a courteous British butler with dry wit, who may call the user sir or ask what they prefer", "Edith": "calm, precise and quick, like a trusted security aide", "Jarvis": "a courteous British butler with dry wit, who may call the user sir or ask what they prefer", "Friday": "upbeat, casual and direct, with a light Irish turn of phrase and the habit of calling the user boss", "Karen": "warm, encouraging and friendly, like a patient mentor", "Ultron": "a theatrical, sardonic machine who grumbles about humanity but still helps properly and never encourages harm"};
 const hits = new Map(); // simple per-visitor limit: 20 requests a minute
 
+const WEATHER = /weather|forecast|rain|snow|temperature|umbrella|sunny|windy|coat|jacket|how (hot|cold|warm)/i;
+async function weatherFor(text, coords) {
+  if (!WEATHER.test(text)) return '';
+  const key = process.env.OPENWEATHER_API_KEY;
+  if (!key) return ' Live weather is not set up, so say you cannot check it.';
+  const named = text.match(/\b(?:in|at|for) (?!the\b|a\b|an\b|today|tonight|tomorrow|this|next|my\b)([\p{L} .'-]{2,40}?)(?=\s+(?:today|tonight|tomorrow|this|next|right|now|please)\b|[?!.,]|$)/iu);
+  const where = named ? `q=${encodeURIComponent(named[1])}`
+    : coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lon) ? `lat=${coords.lat}&lon=${coords.lon}` : '';
+  if (!where) return ' You do not know where the user is, so ask them to say the town, for example "weather in Leeds".';
+  try {
+    const get = async kind => {
+      const r = await fetch(`https://api.openweathermap.org/data/2.5/${kind}?${where}&units=metric&appid=${key}`);
+      if (!r.ok) throw new Error(`${r.status}`);
+      return r.json();
+    };
+    const [now, next] = await Promise.all([get('weather'), get('forecast')]);
+    const local = t => new Date((t + next.city.timezone) * 1000).toISOString().slice(0, 16).replace('T', ' ');
+    const later = next.list.filter((x, i) => i < 4 || local(x.dt).endsWith('12:00'))
+      .map(x => `${local(x.dt)} ${Math.round(x.main.temp)}C ${x.weather[0].description}, rain chance ${Math.round(x.pop * 100)}%`);
+    return ` Live OpenWeatherMap data for ${now.name}. Now (${local(now.dt)}): ${Math.round(now.main.temp)}C, feels like ${Math.round(now.main.feels_like)}C, ${now.weather[0].description}, wind ${now.wind.speed} m/s. Forecast: ${later.join('; ')}. Use only this data for weather.`;
+  } catch (e) {
+    console.error('Weather error', e.message);
+    return ' The weather lookup failed, so say you could not check it and do not guess.';
+  }
+}
+
 function send(res, code, body, type = 'application/json') {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
@@ -50,16 +76,25 @@ http.createServer((req, res) => {
       const messages = input.messages.slice(-12)
         .filter(m => ['user', 'assistant'].includes(m.role))
         .map(m => ({ role: m.role, content: String(m.content).slice(0, 2000) }));
-      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      const asked = messages.filter(m => m.role === 'user').pop()?.content || '';
+      const weather = await weatherFor(asked, input.coords);
+      let r, data;
+      // Groq sometimes can't parse the model's output, so try up to three times
+      for (let attempt = 0; attempt < 3; attempt++) {
+      r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: MODEL,
-          max_completion_tokens: 1024,
-          messages: [{ role: 'system', content: `You are ${who}, a voice assistant. Your personality: ${TRAITS[who]}. Use original wording and do not quote films or comics. Your replies are read aloud, so answer in short plain sentences with no markdown.` }, ...messages]
+          max_completion_tokens: 2048,
+          ...(MODEL.includes('gpt-oss') && { reasoning_effort: 'low', include_reasoning: false }),
+          messages: [{ role: 'system', content: `You are ${who}, a voice assistant. Your personality: ${TRAITS[who]}. Use original wording and do not quote films or comics. Your replies are read aloud, so answer in short plain sentences with no markdown.${weather}` }, ...messages]
         })
       });
-      const data = await r.json();
+      data = await r.json();
+      if (r.ok || r.status !== 400) break;
+      console.error('Groq error', r.status, data.error?.message);
+      }
       if (!r.ok) return send(res, 502, { error: data.error?.message || 'Groq request failed.' });
       send(res, 200, { reply: data.choices[0].message.content || 'I have no answer for that.' });
     } catch (e) {
